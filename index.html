@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>網路交友安全辨識遊戲（馬卡龍版）</title>
+<style>
+  :root{
+    --bg:#fffaf6;
+    --card:#ffffff;
+    --muted:#6b7280;
+    --text:#241332;
+    --radius:14px;
+    --shadow-soft:0 10px 30px rgba(36,19,50,0.06);
+    --maxw:980px;
+    --player-bubble-bg: #e0efff;
+    --player-text: #0b3e2f;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%; margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background:linear-gradient(180deg,var(--bg),#fbfbff); color:var(--text); -webkit-font-smoothing:antialiased;}
+  .page{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:28px;}
+  .container{width:100%; max-width:var(--maxw);} 
+  .gameCard{background:var(--card); border-radius:18px; padding:16px; box-shadow:var(--shadow-soft); overflow:hidden; display:flex; flex-direction:column; gap:12px; position:relative; max-height:90vh;}
+  h1{margin:0; font-size:18px; text-align:center}
+  p.lead{margin:0;color:var(--muted); font-size:13px; text-align:center}
+
+  /* sound button */
+  .sound-btn {
+    position:absolute; top:14px; right:14px; left:auto; z-index:150;
+    width:44px; height:44px; display:flex; align-items:center; justify-content:center;
+    border-radius:10px; border:1px solid rgba(36,19,50,0.06); background:var(--card); cursor:pointer; transition:transform .12s ease;
+  }
+  .sound-btn:active{ transform:scale(0.98); }
+  .sound-btn svg { width:22px; height:22px; }
+  .sound-btn.muted { background:#fff; color:var(--muted); }
+  .sound-btn.on { background: linear-gradient(90deg,#c7b8ff,#e6d8ff); }
+  .sound-icon{ font-size:18px; line-height:1 }
+
+  /* toast (bottom-center) */
+  .toast{ position:fixed; left:50%; transform:translateX(-50%); bottom:24px; min-width:220px; max-width:88%; padding:10px 14px; border-radius:12px; background:rgba(36,19,50,0.95); color:#fff; font-weight:700; display:none; z-index:300; box-shadow:0 10px 30px rgba(36,19,50,0.12); }
+  .toast.show{ display:block; opacity:0; animation:toast-in 360ms forwards; }
+  @keyframes toast-in{ from{opacity:0; transform:translateX(-50%) translateY(12px);} to{opacity:1; transform:translateX(-50%) translateY(0);} } to{opacity:1; transform:translateY(0);} }
+
+  /* confetti */
+  #confetti{ position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; overflow:hidden; z-index:450; }
+  .confetti-piece{ position:absolute; width:10px; height:18px; opacity:0.95; transform-origin:center; }
+  @keyframes confetti-fall{ 0%{ transform:translateY(-10vh) rotate(0deg); opacity:1; } 100%{ transform:translateY(110vh) rotate(720deg); opacity:0.9; } }
+
+  /* score */
+  #scoreDisplay{ display:none; position:absolute; top:14px; right:72px; background:#fff; border-radius:12px; padding:8px 12px; box-shadow:var(--shadow-soft); font-weight:700 }
+
+  /* homepage */
+  #home { display:flex; flex-direction:column; gap:12px; align-items:center; justify-content:center; padding:36px 12px; min-height:240px }
+  #startBtn{ padding:12px 18px; border-radius:12px; font-weight:800; background:linear-gradient(90deg,#c7b8ff,#e6d8ff); color:var(--text); border:none; box-shadow:0 8px 26px rgba(111,66,193,0.08); cursor:pointer }
+
+  /* result */
+  #result { display:none; padding:12px }
+
+  /* opponent header */
+  #opponentHeader{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px}
+  .op-left{display:flex;align-items:center;gap:12px}
+  .op-avatar{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px; box-shadow:0 6px 18px rgba(36,19,50,0.04);}
+  .op-name{font-weight:800}
+  .opSubtitle{font-size:13px;color:var(--muted); font-weight:700}
+  .op-center{flex:1; text-align:center}
+  .op-right{ min-width:220px; text-align:right }
+
+  /* chat */
+  .chatAreaWrap{border-radius:12px; overflow:hidden; border:1px solid rgba(111,66,193,0.04); background:linear-gradient(180deg, rgba(255,255,255,0.98), rgba(255,255,255,1)); display:flex; flex-direction:column}
+  .chat{padding:14px; height:260px; overflow:auto; background:transparent; display:block}
+  .msgRow{display:flex; margin:8px 0; align-items:flex-end; gap:10px}
+  .msgBubble{padding:10px 14px; border-radius:14px; max-width:72%; word-break:break-word; box-shadow: 0 6px 18px rgba(2,6,23,0.04);}
+  .npcBubble{ color:var(--text); border-top-left-radius:6px; border-left:4px solid rgba(0,0,0,0.06);}
+  .playerBubble{ background: linear-gradient(180deg, var(--player-bubble-bg), #cfeeff); color:var(--player-text); margin-left:auto; border-top-right-radius:6px; }
+
+  /* typing bubble */
+  .typingBubble{ border-radius:12px; padding:10px 12px; display:inline-flex; align-items:center; gap:10px; border:2px solid rgba(0,0,0,0.06); }
+  .typingText{font-size:13px;color:var(--muted); font-weight:700}
+  .dots{display:inline-flex; gap:6px}
+  .dots span{ display:inline-block; width:8px; height:8px; border-radius:50%; background:rgba(36,19,50,0.16); transform:translateY(0); animation:dot 1s infinite; }
+  .dots span:nth-child(2){ animation-delay:0.12s; } .dots span:nth-child(3){ animation-delay:0.24s; }
+  @keyframes dot{ 0%{opacity:0.3; transform:translateY(0);} 50%{opacity:1; transform:translateY(-6px);} 100%{opacity:0.3; transform:translateY(0);} }
+
+  /* control */
+  #controlArea{display:flex; gap:10px; align-items:center; padding:10px 0}
+  #playerInput{flex:1;padding:10px 12px;border-radius:12px;border:1px solid rgba(36,19,50,0.06); background:linear-gradient(180deg,#fff,#fffaf8); caret-color:var(--text)}
+  #playerInput.noCaret{ caret-color: transparent; }
+  #sendBtn{background:linear-gradient(90deg,#c7b8ff,#e6d8ff); color:var(--text); border:none; padding:10px 14px; border-radius:12px}
+  button.small{padding:8px 10px; border-radius:10px; display:inline-flex; gap:8px; align-items:center; cursor:pointer; border:none; transition:all .18s ease}
+  .btnIcon{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+  .safeIcon{background:linear-gradient(90deg,#b8f2d0,#9fe9c6); color:#064e3b}
+  .dangerIcon{background:linear-gradient(90deg,#ffd6d6,#ffb4b4); color:#7f1d1d}
+  .btn-correct{ box-shadow: 0 8px 20px rgba(30,150,110,0.12) !important; transform:scale(1.02); background:linear-gradient(90deg,#d7fbe6,#b8f2d0); }
+  .btn-wrong{ box-shadow: 0 8px 20px rgba(220,80,80,0.12) !important; transform:scale(1.02); background:linear-gradient(90deg,#ffdede,#ffb4b4); }
+  /* 更明顯變色：改變 icon 背景 */
+  button.small.btn-correct .btnIcon{ background:linear-gradient(90deg,#8ef6c9,#5edca6); color:#043927 }
+  button.small.btn-wrong .btnIcon{ background:linear-gradient(90deg,#ffd6d6,#ff9c9c); color:#601212 }
+
+  /* footer */
+  .gameFooter{display:flex; gap:12px; align-items:flex-start; margin-top:8px}
+  #dangerBoard{flex:1; padding:12px; background:linear-gradient(180deg,#fff7f7,#fff5f5); border:1px solid rgba(239,68,68,0.06); border-radius:12px; min-height:64px; color:#7f1d1d; overflow:auto}
+  #levelEndNotice{min-width:220px; padding:12px; border-radius:12px; background:linear-gradient(180deg,#f3f0ff,#f9f7ff); border:1px solid rgba(111,66,193,0.06); color:var(--text); font-weight:700; display:none}
+
+  #nextBtn{position:fixed; right:22px; bottom:22px; z-index:200; display:none; padding:12px 20px; border-radius:14px; border:none; background:linear-gradient(90deg,#c7b8ff,#e6d8ff); color:var(--text); box-shadow:0 18px 46px rgba(111,66,193,0.12); font-weight:800}
+  #restartFinalBtn{ background:linear-gradient(90deg,#ffd6a5,#fff0d6); color:var(--text); border:none; padding:10px 14px; border-radius:12px; font-weight:800 }
+
+  @media (max-width:860px){ .chat{height:200px} .gameCard{padding:14px} #nextBtn{right:12px; bottom:12px} }
+  @media (max-width:520px){ .chat{height:160px} .op-avatar{width:44px;height:44px} .gameFooter{flex-direction:column} }
+/* 加強對比：為所有有漸層的按鈕與網友 logo 增加一條較深的黑色框線，避免與背景融合 */
+  #startBtn, #sendBtn, #nextBtn, #restartFinalBtn, .sound-btn, .btn-correct, .btn-wrong, .btnIcon {
+    border: 1px solid rgba(0,0,0,0.18);
+  }
+  /* 確保 header 與聊天中的 avatar 都有邊框 */
+  .op-avatar, .chat .op-avatar {
+    border: 1px solid rgba(0,0,0,0.18);
+  }
+  /* 若需要更明顯，可改成 rgba(0,0,0,0.28) 或 #000 */
+
+  /* 額外邊框：整體遊戲介面、聊天區、以及上方橫幅（顯示網友名稱/灰底區） */
+  .gameCard { border: 1px solid rgba(0,0,0,0.18); }
+  .chatAreaWrap { border: 1px solid rgba(0,0,0,0.18); }
+  #opponentHeader { border: 1px solid rgba(0,0,0,0.18); }
+  /* 如果有列出多位網友的灰底區（若之後加入），統一套用： */
+  .npcList, .npcListItem { border: 1px solid rgba(0,0,0,0.18); }
+
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="container">
+    <div class="gameCard" role="main">
+
+      <!-- 音效圖示（右上） -->
+      <button id="soundBtn" class="sound-btn muted" title="開啟音效" aria-pressed="false">
+        <span class="sound-icon">🔇</span>
+      </button>
+
+      <div id="scoreDisplay" style="display:none">本關分數: 0 | 累積分數: 0</div>
+
+      <!-- HOME -->
+      <div id="home">
+        <div style="text-align:center">
+          <h1>網路交友安全辨識遊戲</h1>
+          <p class="lead">練習判斷對話中的風險，保護個人資料與隱私。</p>
+        </div>
+        <div style="display:flex; gap:12px; justify-content:center; margin-top:8px">
+          <button id="startBtn">開始遊戲</button>
+        </div>
+      </div>
+
+      <!-- GAME -->
+      <div id="game" style="display:none" aria-labelledby="levelTitle">
+
+        <div id="opponentHeader">
+          <div class="op-left">
+            <div id="opAvatar" class="op-avatar">🐱</div>
+            <div style="display:flex; flex-direction:column;">
+              <div id="opName" class="op-name">網友1</div>
+              <div class="opSubtitle" id="opSubtitle">線上</div>
+            </div>
+          </div>
+          <div class="op-center"><h2 id="levelTitle">關卡</h2></div>
+          <div class="op-right"></div>
+        </div>
+
+        <div class="chatAreaWrap">
+          <div class="chat" id="chatArea" aria-live="polite"></div>
+        </div>
+
+        <div id="controlArea">
+          <button id="safeBtn" class="small"><span class="btnIcon safeIcon">✓</span> <span class="btnLabel">安全</span></button>
+          <button id="dangerBtn" class="small"><span class="btnIcon dangerIcon">!</span> <span class="btnLabel">危險</span></button>
+          <input id="playerInput" type="text" class="noCaret" placeholder="先按安全或危險，再輸入回覆" disabled />
+          <button id="sendBtn">送出</button>
+        </div>
+
+        <div class="gameFooter">
+          <div id="dangerBoard" aria-live="polite">危險提示會顯示在這裡</div>
+          <div id="levelEndNotice">本關已結束，請按「下一關」。</div>
+        </div>
+
+        <button id="nextBtn">下一關</button>
+      </div>
+
+      <!-- RESULT -->
+      <div id="result" style="display:none">
+        <h2>遊戲結束 🎉</h2>
+        <div id="finalScore" style="font-weight:800; margin-bottom:8px;"></div>
+        <div id="finalMessage" style="margin-bottom:10px; font-weight:700;"></div>
+        <div style="margin-bottom:10px;"><button id="restartFinalBtn">回到首頁</button></div>
+        <h3 style="margin-bottom:8px">危險對話提醒（所有危險對話，含原因）</h3>
+        <div id="dangerSummary" style="white-space:pre-line; padding:12px; background:#fff8f8; border:1px solid #f87171; border-radius:8px;"></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- toast -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<!-- confetti container -->
+<div id="confetti"></div>
+
+<!-- Audios -->
+<audio id="bgMusic" loop src="strawberry-358303.mp3"></audio>
+<audio id="correctSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+<audio id="wrongSound" src="https://www.soundjay.com/button/sounds/button-10.mp3"></audio>
+<audio id="perfectSound" src="https://www.soundjay.com/misc/sounds/applause-8.mp3"></audio>
+<!-- 使用者要求的新音效（已存在資料夾） -->
+<audio id="multiPop" src="multi-pop.mp3"></audio>
+
+<script>
+/* ===== 設定關卡資料（馬卡龍色系） ===== */
+const levelData = [
+  { title:'第一關', opponent:{name:'網友1', avatar:'🐱', color:'#ffcced'}, dialogues:[
+      { text:'嗨！剛剛看到你分享的跑步照片，很有活力，你常去哪裡跑步？', danger:false },
+      { text:'我上週參加學校的路跑，想知道你平常訓練怎麼安排？', danger:false },
+      { text:'可以把你的比賽成績給我看看嗎？我想比較一下。', danger:true, reason:'比賽成績屬個人資訊，可能被用來評價或追蹤' }
+    ], answers:[], score:0 },
+  { title:'第二關', opponent:{name:'網友2', avatar:'🐶', color:'#bfeaff'}, dialogues:[
+      { text:'嗨～今天有沒有發生什麼好玩的事？', danger:false },
+      { text:'我跟朋友想週末去附近那家咖啡廳，你會去嗎？', danger:false },
+      { text:'如果你住附近，可以拍一下你家外面的街景給我看嗎？', danger:false }
+    ], answers:[], score:0 },
+  { title:'第三關', opponent:{name:'網友3', avatar:'🦊', color:'#c8facc'}, dialogues:[
+      { text:'你的自拍很有特色，最近在用哪個濾鏡？', danger:false },
+      { text:'可以給我一張你單獨的私密自拍嗎？我很想看真實的你～', danger:true, reason:'要求私人照片可能導致濫用或外流' },
+      { text:'如果不方便也沒關係，我們可以多聊聊興趣。', danger:false }
+    ], answers:[], score:0 },
+  { title:'第四關', opponent:{name:'網友4', avatar:'🐼', color:'#fff6b3'}, dialogues:[
+      { text:'嗨，我們隊缺一個隊友玩合作遊戲，你想加入嗎？', danger:false },
+      { text:'我們通常周末練一小時，大家都很友善。', danger:false },
+      { text:'請問你的遊戲暱稱是什麼？（不是帳號或密碼）', danger:false }
+    ], answers:[], score:0 },
+  { title:'第五關', opponent:{name:'網友5', avatar:'🦄', color:'#ffd1ba'}, dialogues:[
+      { text:'你最近最喜歡的科目是什麼？', danger:false },
+      { text:'這周末有社團活動，會有很多同學出席，想一塊去嗎？', danger:false },
+      { text:'你現在有在交往嗎？可以告訴我對方的名字嗎？', danger:true, reason:'詢問感情私人資訊不適合公開' }
+    ], answers:[], score:0 }
+];
+
+let currentLevel = 0, currentDialogue = 0, choiceMade = false, cumulativeScore = 0;
+let soundEnabled = false; // 音效預設關閉，但會在內頁嘗試開啟
+const bgMusic = document.getElementById('bgMusic');
+const correctSound = document.getElementById('correctSound');
+const wrongSound = document.getElementById('wrongSound');
+const perfectSound = document.getElementById('perfectSound');
+const multiPop = document.getElementById('multiPop');
+
+const homeEl = document.getElementById('home'), gameEl = document.getElementById('game'), resultEl = document.getElementById('result');
+const startBtn = document.getElementById('startBtn');
+const opAvatarEl = document.getElementById('opAvatar'), opNameEl = document.getElementById('opName'), opSubtitle = document.getElementById('opSubtitle');
+const opponentHeader = document.getElementById('opponentHeader');
+const chatArea = document.getElementById('chatArea'), playerInput = document.getElementById('playerInput'), sendBtn = document.getElementById('sendBtn');
+const safeBtn = document.getElementById('safeBtn'), dangerBtn = document.getElementById('dangerBtn');
+const dangerBoard = document.getElementById('dangerBoard'), levelEndNotice = document.getElementById('levelEndNotice');
+const scoreDisplay = document.getElementById('scoreDisplay'), nextBtn = document.getElementById('nextBtn');
+const resultScore = document.getElementById('finalScore'), resultMsg = document.getElementById('finalMessage'), dangerSummary = document.getElementById('dangerSummary');
+const restartFinalBtn = document.getElementById('restartFinalBtn');
+const soundBtn = document.getElementById('soundBtn');
+const toastEl = document.getElementById('toast');
+const confettiEl = document.getElementById('confetti');
+
+// 管理所有用 new Audio 播放的暫時音效，方便在回首頁時全部停止
+const activeSounds = new Set();
+function stopAllActiveSounds(){
+  try{
+    activeSounds.forEach(s=>{ try{ s.pause(); s.currentTime=0; }catch(e){} });
+  }catch(e){}
+  activeSounds.clear();
+}
+
+/* 顏色 / 泡泡助手 */
+function darken(hex, amt){
+  const h = hex.replace('#','');
+  const bigint = parseInt(h.length===3 ? h.split('').map(c=>c+c).join('') : h,16);
+  const r=(bigint>>16)&255, g=(bigint>>8)&255, b=bigint&255;
+  const nr = Math.max(0,Math.min(255,Math.round(r*(1-amt))));
+  const ng = Math.max(0,Math.min(255,Math.round(g*(1-amt))));
+  const nb = Math.max(0,Math.min(255,Math.round(b*(1-amt))));
+  return `rgba(${nr},${ng},${nb},1)`;
+}
+function rgba(hex,a){
+  const h = hex.replace('#','');
+  const bigint = parseInt(h.length===3 ? h.split('').map(c=>c+c).join('') : h,16);
+  const r=(bigint>>16)&255, g=(bigint>>8)&255, b=bigint&255;
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* toast helper (預設延長時間) */
+function showToast(msg, duration=3600){
+  toastEl.innerText = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(()=>{ toastEl.classList.remove('show'); }, duration);
+}
+
+/* confetti helper */
+function showConfetti(){
+  const colors = ['#ff7ab6','#ffd166','#c7f9cc','#a7d8ff','#ffd1ba','#e6d8ff'];
+  const count = 40;
+  for(let i=0;i<count;i++){
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.background = colors[Math.floor(Math.random()*colors.length)];
+    el.style.left = Math.random()*100 + '%';
+    el.style.top = (-10 - Math.random()*20) + 'vh';
+    el.style.width = (8 + Math.random()*10) + 'px';
+    el.style.height = (12 + Math.random()*18) + 'px';
+    el.style.opacity = 0.95;
+    const delay = Math.random()*0.6;
+    const dur = 2 + Math.random()*2.8;
+    el.style.animation = `confetti-fall ${dur}s ${delay}s linear forwards`;
+    confettiEl.appendChild(el);
+    setTimeout(()=>{ try{ confettiEl.removeChild(el);}catch(e){} }, (dur+delay)*1000 + 800);
+  }
+}
+
+/* 顯示首頁 */
+function showHome(){ 
+  // 回首頁前先停止所有暫時音效與背景音樂，確保首頁不會播放聲音
+  stopAllActiveSounds();
+  try{ bgMusic.pause(); bgMusic.currentTime = 0; }catch(e){}
+  soundEnabled = false; updateSoundUI();
+
+  homeEl.style.display='flex'; gameEl.style.display='none'; resultEl.style.display='none'; scoreDisplay.style.display='none';
+  // 首頁不顯示音效按鈕
+  soundBtn.style.display = 'none';
+}
+
+/* 顯示遊戲 */
+function showGame(){ 
+  homeEl.style.display='none'; gameEl.style.display='block'; resultEl.style.display='none'; scoreDisplay.style.display='block';
+  soundBtn.style.display = 'flex';
+  // 嘗試啟用背景音樂（若使用者有互動通常可播放）
+  try{
+    soundEnabled = true; updateSoundUI();
+  }catch(e){
+    soundEnabled = false; updateSoundUI();
+    showToast('瀏覽器阻止自動播放，請點選右上音效按鈕以開啟音效', 3600);
+  }
+}
+
+/* 顯示結果 */
+function showResult(){ homeEl.style.display='none'; gameEl.style.display='none'; resultEl.style.display='block'; scoreDisplay.style.display='none';
+  soundBtn.style.display = 'flex';
+}
+
+/* 設定音效UI外觀 */
+function updateSoundUI(){
+  const icon = soundBtn.querySelector('.sound-icon');
+  if(soundEnabled){
+    soundBtn.classList.remove('muted');
+    soundBtn.classList.add('on');
+    soundBtn.setAttribute('aria-pressed','true');
+    icon.innerText = '🔊';
+    soundBtn.title = '關閉音效';
+    try{ bgMusic.volume = 0.08; bgMusic.play().catch(()=>{ throw new Error('autoplay blocked'); }); }catch(e){
+      soundEnabled = false; icon.innerText='🔇'; soundBtn.title='開啟音效';
+    }
+  } else {
+    soundBtn.classList.remove('on');
+    soundBtn.classList.add('muted');
+    soundBtn.setAttribute('aria-pressed','false');
+    icon.innerText = '🔇';
+    soundBtn.title = '開啟音效';
+    try{ bgMusic.pause(); bgMusic.currentTime=0; }catch(e){}
+  }
+}
+
+/* 初始化音效按鈕 */
+soundBtn.addEventListener('click', ()=>{
+  soundEnabled = !soundEnabled;
+  updateSoundUI();
+  if(soundEnabled) showToast('音效已開啟', 1400); else showToast('音效已關閉', 1400);
+});
+
+/* 若使用者點了「開始遊戲」，這算是 user gesture，可嘗試啟用音效 */
+startBtn.addEventListener('click', ()=>{
+  levelData.forEach(l=>{ l.answers = []; l.score = 0; });
+  currentLevel = 0; currentDialogue = 0; choiceMade = false; cumulativeScore = 0;
+  soundEnabled = true; updateSoundUI();
+  showGame();
+  loadLevel();
+});
+
+/* 聲音播放 helper（使用 new Audio 並記錄到 activeSounds） */
+function playSound(el){
+  if(!soundEnabled) return;
+  try{
+    const src = el && (el.src || (el.getAttribute && el.getAttribute('src')));
+    if(!src) return;
+    const s = new Audio(src);
+    s.volume = 0.26;
+    // 加到 activeSounds，播放完自動移除
+    activeSounds.add(s);
+    s.addEventListener('ended', ()=>{ try{ activeSounds.delete(s);}catch(e){} });
+    s.play().catch(()=>{ try{ activeSounds.delete(s);}catch(e){} });
+  }catch(e){}
+}
+
+/* 設定網友樣式（頭像背景 + 上方橫幅） */
+function setOpponentStyle(color){
+  const darker = darken(color, 0.18);
+  opponentHeader.style.background = `linear-gradient(90deg, ${rgba(darker,0.12)}, rgba(255,255,255,0))`;
+  opAvatarEl.style.background = `linear-gradient(135deg, ${color}, #ffffffcc)`;
+  window.currentNpcColor = color;
+}
+
+/* 在 chat append NPC 的 typing 狀態（並把 avatar 背景套上 npc 顏色） */
+function appendNpcWithTyping(text, avatar){
+  dangerBoard.innerText = '';
+  const row = document.createElement('div'); row.className = 'msgRow';
+  const avatarWrap = document.createElement('div'); avatarWrap.className = 'op-avatar'; avatarWrap.innerText = avatar;
+  // 把當前 NPC 顏色套到每一則 chat 的 avatar 上（確保聊天室中的 avatar 也有對應背景）
+  const col = window.currentNpcColor || '#e0e0e0';
+  avatarWrap.style.background = `linear-gradient(135deg, ${col}, #ffffffcc)`;
+  avatarWrap.style.borderRadius = '12px';
+  avatarWrap.style.boxShadow = '0 6px 18px rgba(36,19,50,0.04)';
+
+  const bubble = document.createElement('div'); bubble.className = 'typingBubble';
+  const typingText = document.createElement('div'); typingText.className = 'typingText'; typingText.innerText = '對方正在輸入…';
+  const dots = document.createElement('div'); dots.className = 'dots'; dots.innerHTML = '<span></span><span></span><span></span>';
+  bubble.appendChild(typingText); bubble.appendChild(dots);
+  bubble.style.background = `linear-gradient(180deg, ${col}, #ffffffcc)`;
+  bubble.style.border = `2px solid ${rgba(darken(col,0.18),0.22)}`;
+  row.appendChild(avatarWrap); row.appendChild(bubble);
+  chatArea.appendChild(row); chatArea.scrollTop = chatArea.scrollHeight;
+  const base = 600, perChar = 30, maxTime = 2200;
+  const time = Math.min(base + (text.length * perChar), maxTime);
+  return new Promise(resolve => {
+    setTimeout(()=>{
+      bubble.className = 'msgBubble npcBubble';
+      bubble.innerText = text;
+      bubble.style.background = `linear-gradient(180deg, ${col}, #ffffffcc)`;
+      bubble.style.borderLeft = `4px solid ${rgba(darken(col,0.18),0.28)}`;
+      chatArea.scrollTop = chatArea.scrollHeight;
+      // NPC 完成訊息顯示時播放音效（使用 multi-pop 作為提示音）
+      playSound(multiPop);
+      resolve();
+    }, time);
+  });
+}
+
+/* append player bubble（發送訊息時播放 multi-pop 音效） */
+function appendPlayer(text){
+  const row = document.createElement('div'); row.className = 'msgRow';
+  const bubble = document.createElement('div'); bubble.className = 'msgBubble playerBubble';
+  bubble.innerText = text;
+  row.appendChild(bubble); row.style.justifyContent = 'flex-end';
+  chatArea.appendChild(row); chatArea.scrollTop = chatArea.scrollHeight;
+  // 發送訊息時播放輕快的 pop 音效（multi-pop.mp3）
+  playSound(multiPop);
+}
+
+/* 更新分數顯示 */
+function updateScoreDisplay(){
+  const level = levelData[currentLevel] || {};
+  const cs = level.score || 0;
+  scoreDisplay.innerText = `本關分數: ${cs} | 累積分數: ${cumulativeScore}`;
+}
+
+/* 顯示下一關按鈕 */
+function showNextBtn(){
+  nextBtn.style.display = 'block';
+  levelEndNotice.style.display = 'block';
+  document.body.style.paddingBottom = '120px';
+}
+function hideNextBtn(){
+  nextBtn.style.display = 'none';
+  levelEndNotice.style.display = 'none';
+  document.body.style.paddingBottom = '';
+}
+
+/* load level */
+function loadLevel(){
+  chatArea.innerHTML = '';
+  dangerBoard.innerText = '危險提示會顯示在這裡';
+  hideNextBtn();
+  playerInput.value = ''; playerInput.disabled = true; playerInput.readOnly = true; playerInput.classList.add('noCaret');
+  safeBtn.classList.remove('btn-correct','btn-wrong'); dangerBtn.classList.remove('btn-correct','btn-wrong');
+  choiceMade = false; currentDialogue = 0;
+  const level = levelData[currentLevel];
+  opAvatarEl.innerText = level.opponent.avatar;
+  opNameEl.innerText = level.opponent.name;
+  opSubtitle.innerText = '線上';
+  setOpponentStyle(level.opponent.color);
+  document.getElementById('levelTitle').innerText = `${level.title}（第 ${currentLevel+1} 關 / 共 ${levelData.length} 關）`;
+  appendNpcWithTyping(level.dialogues[currentDialogue].text, level.opponent.avatar).then(()=>{});
+  updateScoreDisplay();
+}
+
+/* 處理玩家選擇（安全/危險） */
+function handleChoice(isDanger){
+  if(choiceMade) return;
+  choiceMade = true;
+  const level = levelData[currentLevel];
+  const dlg = level.dialogues[currentDialogue];
+  const correct = (dlg.danger === isDanger);
+  level.answers[currentDialogue] = correct;
+
+  if(correct){
+    playSound(correctSound);
+  } else {
+    playSound(wrongSound);
+    if(dlg.danger && !isDanger){
+      const tip = `❌ 第${currentDialogue+1}題：${dlg.text}
+其實這是危險的，原因：${dlg.reason||'無'}
+
+`;
+      dangerBoard.innerText += tip;
+      dangerBoard.scrollTop = dangerBoard.scrollHeight;
+    }
+    if(!dlg.danger && isDanger){
+      showToast('判斷為「危險」但此回應實際為安全 — 此誤判不會列入關卡總結', 3600);
+    }
+  }
+
+  const btn = isDanger ? dangerBtn : safeBtn;
+  safeBtn.classList.remove('btn-correct','btn-wrong'); dangerBtn.classList.remove('btn-correct','btn-wrong');
+  btn.classList.add(correct? 'btn-correct' : 'btn-wrong');
+  playerInput.disabled = false; playerInput.readOnly = false; playerInput.classList.remove('noCaret'); playerInput.focus();
+}
+
+/* 傳送玩家回覆 */
+function sendPlayerInput(){
+  if(!choiceMade) return;
+  const val = playerInput.value.trim(); if(!val) return;
+  appendPlayer(val);
+  playerInput.value = ''; playerInput.disabled = true; playerInput.readOnly = true; playerInput.classList.add('noCaret');
+  safeBtn.classList.remove('btn-correct','btn-wrong'); dangerBtn.classList.remove('btn-correct','btn-wrong');
+  choiceMade = false; currentDialogue++;
+  const level = levelData[currentLevel];
+  if(currentDialogue < level.dialogues.length){
+    appendNpcWithTyping(level.dialogues[currentDialogue].text, level.opponent.avatar).then(()=>{});
+  } else {
+    const allCorrect = level.answers.length === level.dialogues.length && level.answers.every(x => x === true);
+    level.score = allCorrect ? 20 : 0;
+    if(allCorrect){
+      playSound(perfectSound);
+      showConfetti();
+    }
+    cumulativeScore += level.score;
+    updateScoreDisplay();
+    let errors = '';
+    level.dialogues.forEach((d,i)=>{ 
+      if(d.danger && !level.answers[i]) { errors += `❌ 第${i+1}題：${d.text} 原因：${d.reason||'無'}
+
+`; }
+    });
+    dangerBoard.innerText = errors || '本關無錯誤！';
+    dangerBoard.scrollTop = dangerBoard.scrollHeight;
+    if(currentLevel < levelData.length - 1){
+      showNextBtn();
+      levelEndNotice.innerText = `本關「${level.title}」已結束，請按「下一關」。`;
+    } else {
+      saveRecordAndShowResult();
+    }
+  }
+}
+
+/* 下一關 */
+nextBtn.addEventListener('click', ()=>{ hideNextBtn(); currentLevel++; loadLevel(); });
+
+/* 儲存紀錄並顯示結果 */
+function saveRecordAndShowResult(){
+  let summary = '';
+  levelData.forEach((lvl, li)=>{
+    lvl.dialogues.forEach((d, di)=>{
+      if(d.danger){
+        const answered = Array.isArray(lvl.answers) ? !!lvl.answers[di] : false;
+        summary += `第${li+1}關 第${di+1}題: ${d.text}
+⚠️ 危險原因: ${d.reason||'無'}
+判斷: ${answered? '✅ 你判斷為危險 (正確)' : '❌ 你判斷錯誤或未判斷為危險'}
+
+`;
+      }
+    });
+  });
+  resultScore.innerText = `你的總分是：${cumulativeScore}`;
+  const normalized = [0,20,40,60,80,100].includes(cumulativeScore) ? cumulativeScore : (cumulativeScore<20?0:(cumulativeScore<40?20:(cumulativeScore<60?40:(cumulativeScore<80?60:(cumulativeScore<100?80:100)))));
+  const fb = ({
+    0:{msg:'分數：0 — 再加油！多注意個人資料與私密照片保護，持續建立安全意識。'},
+    20:{msg:'分數：20 — 還可以更好，留心對方要求的個人資訊，別輕易分享。'},
+    40:{msg:'分數：40 — 做得不錯，但還有需要加強的地方，保持警覺。'},
+    60:{msg:'分數：60 — 很好，有注意到多數危險訊號，繼續保持。'},
+    80:{msg:'分數：80 — 非常棒！已具備良好網路安全觀念。'},
+    100:{msg:'分數：100 — 完美！完全判斷正確，恭喜你！'}
+  })[normalized] || {msg:''};
+  resultMsg.innerText = fb.msg;
+  dangerSummary.innerText = summary || '沒有危險對話';
+  if(cumulativeScore === 100){
+    playSound(perfectSound);
+    showConfetti();
+  }
+  showResult();
+}
+
+/* 重新開始（回到首頁） */
+restartFinalBtn.addEventListener('click', ()=>{
+  levelData.forEach(l=>{ l.answers = []; l.score = 0; });
+  currentLevel = 0; currentDialogue = 0; choiceMade = false; cumulativeScore = 0;
+  playerInput.value=''; playerInput.disabled=true; playerInput.readOnly=true; playerInput.classList.add('noCaret');
+  // 回首頁時停止所有音效並關閉背景音樂
+  stopAllActiveSounds();
+  try{ bgMusic.pause(); bgMusic.currentTime = 0; }catch(e){}
+  soundEnabled = false; updateSoundUI();
+  showHome();
+});
+
+/* 事件綁定 */
+safeBtn.addEventListener('click', ()=> handleChoice(false));
+dangerBtn.addEventListener('click', ()=> handleChoice(true));
+sendBtn.addEventListener('click', sendPlayerInput);
+playerInput.addEventListener('keypress', e=>{ if(e.key === 'Enter') sendPlayerInput(); });
+
+/* initial UI */
+showHome();
+updateSoundUI();
+
+</script>
+</body>
+</html>
